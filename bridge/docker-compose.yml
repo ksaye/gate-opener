@@ -1,0 +1,45 @@
+# Gate Opener bridge: ChirpStack (LoRaWAN) <-> Home Assistant MQTT. Deployed at /opt/gate-opener/bridge.
+name: gate-opener
+services:
+  gate-opener-bridge:
+    build: .
+    image: gate-opener-bridge:local
+    restart: unless-stopped
+    env_file: .env            # HA_MQTT_USER / HA_MQTT_PASS (not committed)
+    environment:
+      - CS_MQTT_HOST=mosquitto
+      - CS_APP_ID=00000000-0000-0000-0000-000000000000   # your ChirpStack application id
+      - CS_DEV_EUI=0000000000000000
+      - HA_MQTT_HOST=homeassistant.local
+      - HEALTH_PORT=8321
+      - TZ=America/Chicago
+    ports:
+      - "8321:8321"
+    volumes:
+      - ./data:/data
+    networks: [chirpstack]
+  gate-node-bridge:
+    # The standalone Heltec gate node (ChirpStack device gate-node) -> HA device "Gate Node".
+    image: gate-opener-bridge:local
+    command: ["python", "/app/node_bridge.py"]
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - CS_MQTT_HOST=mosquitto
+      - CS_APP_ID=00000000-0000-0000-0000-000000000000   # your ChirpStack application id
+      - NODE_DEV_EUI=0000000000000000
+      - NODE_TEMP_OFFSET=11   # SX1276 raw 0 = 51.4 F on the Pi's DHT22 beside it, 2026-12-14
+      - HA_MQTT_HOST=homeassistant.local
+      - HEALTH_PORT=8322
+      - TZ=America/Chicago
+    ports:
+      - "8322:8322"
+    volumes:
+      - ./data:/data
+      - ./firmware:/firmware:ro   # gate-node-v<N>.bin from tools/node-release.sh
+    depends_on: [gate-opener-bridge]
+    networks: [chirpstack]
+networks:
+  chirpstack:
+    name: chirpstack_default
+    external: true

@@ -1,0 +1,72 @@
+#!/bin/sh
+# gate-modem: manage the Heltec LoRa modem from the gate Pi. Two independent ways to update its firmware:
+#
+#   gate-modem flash-usb  firmware.bin   over the USB cable (esptool). Stops gate-lpr for ~30 s (the LoRa link
+#                                        drops while it holds the port), then starts it again.
+#   gate-modem flash-wifi firmware.bin   over Wi-Fi (Arduino OTA): turns the modem's Wi-Fi on, waits for it to
+#                                        join the "Gate Opener" AP, pushes the image. gate-lpr keeps running.
+#   gate-modem wifi on [minutes]         modem Wi-Fi on (default 30, max 120); it turns itself off after that
+#   gate-modem wifi off | status
+#
+# Build firmware.bin (firmware/README in the repo) and copy it here. Only the app image is written
+# (0x10000), so the LoRa session nonces in NVS survive. flash-usb also clears otadata so the bootloader runs the
+# image it just wrote even after an earlier OTA update put the running app in the other slot.
+# If one path is broken (USB link dead, Wi-Fi image bad), the other still works: Wi-Fi can also be switched on
+# from Home Assistant ("Modem Wi-Fi" switch), which the modem handles itself without the Pi.
+set -eu
+
+PORT=${GATE_MODEM:-/dev/serial/by-id/usb-Silicon_Labs_CP2102_USB_to_UART_Bridge_Controller_0001-if00-port0}
+TOOLS=/opt/gate-lpr/tools-venv
+WEB=http://127.0.0.1:8080
+AP_IP=10.42.0.1
+OTA_LOCAL_PORT=3233        # the modem connects back to this port on the Pi (opened in harden.sh for the AP only)
+
+die() { echo "gate-modem: $*" >&2; exit 1; }
+status() { curl -fsS "$WEB/stats.json" | python3 -c 'import json,sys; l=json.load(sys.stdin)["lora"]; w=l["wifi"]; print("firmware v%s, joined %s, wifi %s %s %s" % (l.get("fw"), l.get("joined"), w["state"], w.get("ip") or "", ("%d min left" % (w["left_s"]//60)) if w.get("left_s") is not None else ""))'; }
+wifi() { curl -fsS -X POST "$WEB/modem/wifi?min=$1" >/dev/null || die "gate-lpr did not take the command (is it running?)"; }
+check_bin() {
+	[ -f "${1:-}" ] || die "no firmware file: ${1:-}"
+	[ "$(head -c1 "$1" | od -An -tx1 | tr -d ' ')" = "e9" ] || die "$1 is not an ESP32 app image (firmware.bin)"
+}
+
+case "${1:-}" in
+status) status ;;
+wifi)
+	case "${2:-}" in
+	on) wifi "${3:-30}"; sleep 2; status ;;
+	off) wifi 0; sleep 2; status ;;
+	status | "") status ;;
+	*) die "wifi on [minutes] | off | status" ;;
+	esac ;;
+flash-usb)
+	check_bin "${2:-}"
+	[ -x $TOOLS/bin/esptool ] || die "esptool missing: run install.sh"
+	echo "stopping gate-lpr (LoRa link down until it restarts)"
+	sudo -n /usr/bin/systemctl stop gate-lpr.service
+	trap 'sudo -n /usr/bin/systemctl start gate-lpr.service; echo "gate-lpr started"' EXIT
+	E="$TOOLS/bin/esptool --chip esp32 --port $PORT --baud 460800"
+	$E --after no-reset erase-region 0xe000 0x2000 || die "esptool could not reach the modem"
+	$E write-flash 0x10000 "$2" || die "esptool write failed (the modem boots whatever is in its first app slot)"
+	;;
+flash-wifi)
+	check_bin "${2:-}"
+	[ -r /etc/gate-lpr/modem.env ] || die "/etc/gate-lpr/modem.env (OTA_PASSWORD=...) missing or unreadable"
+	. /etc/gate-lpr/modem.env
+	wifi 15
+	echo "waiting for the modem to join the Gate Opener AP..."
+	ip=""
+	for _ in $(seq 1 45); do
+		sleep 2
+		ip=$(curl -fsS "$WEB/stats.json" | python3 -c 'import json,sys; w=json.load(sys.stdin)["lora"]["wifi"]; print(w.get("ip") or "" if w["state"]=="on" else "")') || true
+		[ -n "$ip" ] && break
+	done
+	[ -n "$ip" ] || die "modem did not join Wi-Fi in 90 s (try: gate-modem flash-usb)"
+	echo "modem at $ip, sending $2"
+	python3 $TOOLS/espota.py -i "$ip" -I $AP_IP -p 3232 -P $OTA_LOCAL_PORT -a "$OTA_PASSWORD" -f "$2" -r ||
+		die "OTA failed (Wi-Fi stays on until its timer ends; try again or use flash-usb)"
+	echo "modem rebooting into the new firmware (Wi-Fi off again after the reboot)"
+	;;
+*)
+	sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+	exit 1 ;;
+esac

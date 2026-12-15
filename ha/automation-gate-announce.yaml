@@ -1,0 +1,18 @@
+# Announce on Alexa when the gate opens for a plate that has an alias ("My truck is at the front gate").
+# The bridge publishes gate_opener/event WITHOUT retain, so HA restarts never replay it.
+- id: gate_opener_announce_arrival
+  alias: Gate Opener - announce arrival
+  mode: queued
+  triggers:
+  - trigger: mqtt
+    topic: gate_opener/event
+  conditions:
+  - condition: template
+    value_template: '{{ trigger.payload_json.opened and (trigger.payload_json.alias | length) > 0 }}'
+  actions:
+  # For now ONLY one Echo. Whole house later = script.alexa_notify with the same message.
+  - action: notify.send_message
+    target:
+      entity_id: notify.lab_dot_announce
+    data:
+      message: '{{ trigger.payload_json.alias }} is at the front gate.'

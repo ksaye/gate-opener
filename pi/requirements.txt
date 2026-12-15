@@ -1,0 +1,4 @@
+open-image-models==0.6.0
+fast-plate-ocr[onnx]==1.1.0
+opencv-python-headless
+pyserial

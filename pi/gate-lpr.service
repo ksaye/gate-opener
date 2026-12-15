@@ -1,0 +1,21 @@
+[Unit]
+Description=Gate Opener LPR (plates -> local decision -> LoRa to Home Assistant)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pi
+SupplementaryGroups=video dialout gpio
+# set the clock from the modem's GPS time when there is no NTP (no internet at the gate, no RTC on a Pi 4)
+AmbientCapabilities=CAP_SYS_TIME
+ExecStart=/opt/gate-lpr/venv/bin/python /opt/gate-lpr/gate_lpr.py
+Environment=PYTHONUNBUFFERED=1
+# Optional camera override, e.g. GATE_CAMERA=rtsp://user:pass@ip:554/h264Preview_01_main (root:pi 0640, holds a password)
+EnvironmentFile=-/etc/gate-lpr/camera.env
+StateDirectory=gate-lpr
+Restart=always
+RestartSec=10
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

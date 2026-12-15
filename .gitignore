@@ -1,0 +1,7 @@
+.pio/
+firmware/include/secrets.h
+bridge/.env
+bridge/data/
+__pycache__/
+tools/bt-car-test/include/secrets.h
+node/include/secrets.h

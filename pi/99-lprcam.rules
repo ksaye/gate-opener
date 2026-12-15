@@ -1,0 +1,1 @@
+SUBSYSTEM=="video4linux", ATTRS{idVendor}=="1d6e", ATTRS{idProduct}=="0105", ATTR{index}=="0", SYMLINK+="lprcam"
