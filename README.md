@@ -7,7 +7,7 @@ The repository also includes a **standalone Heltec gate node** for remote relay 
 Write-ups:
 
 - [A hands-free gate opener: license plate recognition at the edge, LoRa back to Home Assistant](https://kevinsaye.wordpress.com/2026/12/13/a-hands-free-gate-opener-license-plate-recognition-at-the-edge-lora-back-to-home-assistant/) (the Raspberry Pi plate reader: `pi/`, `firmware/`, `bridge/bridge.py`)
-- Gate opener, take two: Bluetooth instead of license plates (the standalone gate node: `node/`, `bridge/node_bridge.py`)
+- [Gate opener, take two: one $25 LoRa board, Bluetooth instead of license plates](https://kevinsaye.wordpress.com/2026/12/15/gate-opener-take-two-one-25-lora-board-bluetooth-instead-of-license-plates/) (the standalone gate node: `node/`, `bridge/node_bridge.py`)
 
 Every key, password, device id and address in this repository is a placeholder. Put your own in `secrets.h` (copied from `secrets.example.h`), `bridge/.env` and `bridge/docker-compose.yml`.
 
